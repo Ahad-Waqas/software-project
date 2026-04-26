@@ -1,10 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/lib/contexts/auth-context';
+import { useJobs } from '@/lib/contexts/jobs-context';
 import { useWallet } from '@/lib/contexts/wallet-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Coins,
   TrendingUp,
@@ -18,30 +28,130 @@ import {
   ArrowDownLeft,
   Wallet as WalletIcon,
 } from 'lucide-react';
-import { mockCoinPackages } from '@/lib/mock-data';
+import { mockCoinPackages, mockUsers } from '@/lib/mock-data';
+import {
+  defaultPlatformSettings,
+  mergePlatformSettings,
+  PLATFORM_SETTINGS_STORAGE_KEY,
+} from '@/lib/platform-settings';
 
 export default function WalletPage() {
+  const { user } = useAuth();
+  const { proposals, getJobById } = useJobs();
   const { wallet, addCoins, addTransaction } = useWallet();
   const [activeTab, setActiveTab] = useState<'overview' | 'buy' | 'withdraw' | 'transfer'>('overview');
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [transferAmount, setTransferAmount] = useState('');
   const [transferEmail, setTransferEmail] = useState('');
+  const [transferError, setTransferError] = useState('');
+  const [isBuyDialogOpen, setIsBuyDialogOpen] = useState(false);
+  const [isProcessingBuy, setIsProcessingBuy] = useState(false);
+  const [buySuccessMessage, setBuySuccessMessage] = useState('');
+  const [cardName, setCardName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [customCoinsInput, setCustomCoinsInput] = useState('');
+  const [coinRatePerDollar, setCoinRatePerDollar] = useState(defaultPlatformSettings.coinsPerDollar);
 
-  const handleBuyCoins = (packageId: string) => {
-    const pkg = mockCoinPackages.find(p => p.id === packageId);
-    if (pkg && wallet) {
-      addCoins(pkg.coins, `Purchased ${pkg.coins} coins`);
-      addTransaction({
-        userId: wallet.userId,
-        type: 'credit',
-        amount: pkg.price,
-        coinsAmount: pkg.coins,
-        description: `Purchased ${pkg.name} package`,
-        relatedType: 'job',
-        status: 'completed',
-      });
+  useEffect(() => {
+    const stored = localStorage.getItem(PLATFORM_SETTINGS_STORAGE_KEY);
+    if (!stored) return;
+    try {
+      const parsed = JSON.parse(stored);
+      const settings = mergePlatformSettings(parsed);
+      setCoinRatePerDollar(settings.coinsPerDollar);
+    } catch (_error) {}
+  }, []);
+
+  const handleStartBuy = (packageId: string | null) => {
+    setSelectedPackage(packageId);
+    setBuySuccessMessage('');
+    setIsBuyDialogOpen(true);
+  };
+
+  const handleBuyCoins = async () => {
+    const pkg = selectedPackage ? mockCoinPackages.find(p => p.id === selectedPackage) : null;
+    const customCoins = Number(customCoinsInput);
+    const isCustomBuy = !pkg;
+    const customCoinsAmount = Number.isFinite(customCoins) ? Math.floor(customCoins) : 0;
+    const coinsToBuy = pkg ? pkg.coins : customCoinsAmount;
+    if (coinsToBuy <= 0 || !cardName || !cardNumber || !cardExpiry || !cardCvv) return;
+
+    setIsProcessingBuy(true);
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    addCoins(
+      coinsToBuy,
+      isCustomBuy ? `Purchased ${coinsToBuy} custom coins` : `Purchased ${coinsToBuy} coins`
+    );
+    setIsProcessingBuy(false);
+    setBuySuccessMessage(`Payment approved. ${coinsToBuy} coins have been added to your wallet.`);
+    setCardName('');
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvv('');
+    setTimeout(() => {
+      setIsBuyDialogOpen(false);
       setSelectedPackage(null);
+      setBuySuccessMessage('');
+      setCustomCoinsInput('');
+    }, 1200);
+  };
+
+  const handleCloseBuyDialog = () => {
+    if (isProcessingBuy) return;
+    setIsBuyDialogOpen(false);
+    setSelectedPackage(null);
+    setBuySuccessMessage('');
+    setCardName('');
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvv('');
+    setCustomCoinsInput('');
+  };
+
+  const selectedCoinPackage = selectedPackage ? mockCoinPackages.find((pkg) => pkg.id === selectedPackage) : null;
+  const customCoins = Number(customCoinsInput);
+  const normalizedCustomCoins = Number.isFinite(customCoins) ? Math.floor(customCoins) : 0;
+  const customPrice = normalizedCustomCoins > 0 ? normalizedCustomCoins / coinRatePerDollar : 0;
+  const buyCoinsAmount = selectedCoinPackage ? selectedCoinPackage.coins : normalizedCustomCoins;
+  const buyPriceAmount = selectedCoinPackage ? selectedCoinPackage.price : customPrice;
+
+  const validateBuyForm = () => {
+    return (
+      buyCoinsAmount > 0 &&
+      cardName.trim().length > 2 &&
+      cardNumber.replace(/\s/g, '').length >= 16 &&
+      cardExpiry.trim().length >= 4 &&
+      cardCvv.trim().length >= 3
+    );
+  };
+
+  const handleCardNumberChange = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 16);
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
+    setCardNumber(formatted);
+  };
+
+  const handleCardExpiryChange = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 4);
+    if (digits.length < 3) {
+      setCardExpiry(digits);
+      return;
+    }
+    setCardExpiry(`${digits.slice(0, 2)}/${digits.slice(2)}`);
+  };
+
+  const handleCardCvvChange = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 4);
+    setCardCvv(digits);
+  };
+
+  const handleBuyPackageFromCard = (packageId: string | null) => {
+    const pkg = mockCoinPackages.find(p => p.id === packageId);
+    if ((pkg || packageId === null) && !isProcessingBuy) {
+      handleStartBuy(packageId);
     }
   };
 
@@ -56,6 +166,22 @@ export default function WalletPage() {
       </div>
     );
   }
+
+  const freelancerPendingLockedCoins = user?.role === 'freelancer'
+    ? proposals
+        .filter((proposal) => {
+          if (proposal.freelancerId !== user.id || proposal.status !== 'accepted') {
+            return false;
+          }
+          const job = getJobById(proposal.jobId);
+          return job?.status === 'in-progress';
+        })
+        .reduce((sum, proposal) => sum + proposal.bidAmountCoins, 0)
+    : 0;
+
+  const pendingBalanceCoins = user?.role === 'freelancer'
+    ? freelancerPendingLockedCoins
+    : wallet.pendingBalance;
 
   return (
     <div className="space-y-8">
@@ -103,7 +229,12 @@ export default function WalletPage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-muted-foreground text-sm mb-1">Pending Balance</p>
-              <p className="text-2xl font-bold text-foreground">{wallet.pendingBalance} coins</p>
+              <p className="text-2xl font-bold text-foreground">{pendingBalanceCoins} coins</p>
+              {user?.role === 'freelancer' && pendingBalanceCoins > 0 && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Locked by accepted proposals until job completion
+                </p>
+              )}
             </div>
             <Clock className="w-8 h-8 text-yellow-600 opacity-20" />
           </div>
@@ -142,7 +273,7 @@ export default function WalletPage() {
                 {mockCoinPackages.map(pkg => (
                   <button
                     key={pkg.id}
-                    onClick={() => handleBuyCoins(pkg.id)}
+                    onClick={() => handleBuyPackageFromCard(pkg.id)}
                     className={`relative p-6 rounded-xl border-2 transition-all text-left group ${
                       selectedPackage === pkg.id
                         ? 'border-primary bg-primary/5'
@@ -172,6 +303,33 @@ export default function WalletPage() {
                     </Button>
                   </button>
                 ))}
+              </div>
+              <div className="mt-6 p-4 border border-border rounded-xl">
+                <h3 className="text-base font-semibold text-foreground mb-2">Custom Coins</h3>
+                <p className="text-sm text-muted-foreground mb-3">
+                  Rate from settings: {coinRatePerDollar} coins per $1
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Input
+                    type="number"
+                    min={1}
+                    value={customCoinsInput}
+                    onChange={(e) => setCustomCoinsInput(e.target.value)}
+                    placeholder="Enter custom coins"
+                  />
+                  <Button
+                    onClick={() => handleBuyPackageFromCard(null)}
+                    disabled={!customCoinsInput || Number(customCoinsInput) <= 0}
+                    className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    Buy Custom
+                  </Button>
+                </div>
+                {Number(customCoinsInput) > 0 && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Estimated price: ${customPrice.toFixed(2)}
+                  </p>
+                )}
               </div>
 
               <div className="mt-8 p-4 bg-primary/10 border border-primary/20 rounded-lg text-sm text-foreground">
@@ -221,18 +379,18 @@ export default function WalletPage() {
                       onChange={(e) => setWithdrawAmount(e.target.value)}
                       className="pl-10"
                       step="1"
-                      max={wallet.coinBalance}
+                      max={wallet.availableCoins}
                     />
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Available: {wallet.coinBalance} coins
+                    Available: {wallet.availableCoins} coins
                   </p>
                 </div>
 
                 <Button
                   type="submit"
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                  disabled={!withdrawAmount || Number(withdrawAmount) <= 0 || Number(withdrawAmount) > wallet.coinBalance}
+                  disabled={!withdrawAmount || Number(withdrawAmount) <= 0 || Number(withdrawAmount) > wallet.availableCoins}
                 >
                   <Download className="w-4 h-4 mr-2" />
                   Request Withdrawal
@@ -260,18 +418,53 @@ export default function WalletPage() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (transferAmount && transferEmail) {
-                    addTransaction({
-                      userId: wallet.userId,
-                      type: 'transfer',
-                      amount: Number(transferAmount),
-                      coinsAmount: Number(transferAmount),
-                      description: `Transfer to ${transferEmail}`,
-                      status: 'completed',
-                    });
-                    setTransferAmount('');
-                    setTransferEmail('');
+                  setTransferError('');
+                  const amount = Number(transferAmount);
+                  const recipient = Object.values(mockUsers).find(
+                    (u) => u.email.toLowerCase() === transferEmail.trim().toLowerCase()
+                  );
+
+                  if (!transferEmail.trim()) {
+                    setTransferError('Please enter recipient email.');
+                    return;
                   }
+                  if (!recipient) {
+                    setTransferError('No user found with this email.');
+                    return;
+                  }
+                  if (recipient.id === wallet.userId) {
+                    setTransferError('You cannot transfer coins to your own account.');
+                    return;
+                  }
+                  if (!Number.isFinite(amount) || amount <= 0) {
+                    setTransferError('Please enter a valid transfer amount.');
+                    return;
+                  }
+                  if (amount > wallet.availableCoins) {
+                    setTransferError('Insufficient balance for this transfer.');
+                    return;
+                  }
+
+                  addTransaction({
+                    userId: wallet.userId,
+                    type: 'transfer',
+                    amount,
+                    coinsAmount: amount,
+                    description: `Transfer to ${recipient.email}`,
+                    relatedId: recipient.id,
+                    status: 'completed',
+                  });
+                  addTransaction({
+                    userId: recipient.id,
+                    type: 'credit',
+                    amount,
+                    coinsAmount: amount,
+                    description: `Transfer received from ${user?.email || wallet.userId}`,
+                    relatedId: wallet.userId,
+                    status: 'completed',
+                  });
+                  setTransferAmount('');
+                  setTransferEmail('');
                 }}
                 className="space-y-4"
               >
@@ -298,18 +491,26 @@ export default function WalletPage() {
                     value={transferAmount}
                     onChange={(e) => setTransferAmount(e.target.value)}
                     step="1"
-                    max={wallet.coinBalance}
+                    max={wallet.availableCoins}
                     required
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Available: {wallet.coinBalance} coins
+                    Available: {wallet.availableCoins} coins
                   </p>
                 </div>
+                {transferError && (
+                  <p className="text-sm text-destructive">{transferError}</p>
+                )}
 
                 <Button
                   type="submit"
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                  disabled={!transferAmount || !transferEmail || Number(transferAmount) <= 0}
+                  disabled={
+                    !transferAmount ||
+                    !transferEmail ||
+                    Number(transferAmount) <= 0 ||
+                    Number(transferAmount) > wallet.availableCoins
+                  }
                 >
                   <Send className="w-4 h-4 mr-2" />
                   Transfer Coins
@@ -333,11 +534,11 @@ export default function WalletPage() {
                     >
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div className={`p-2 rounded-lg ${
-                          transaction.type === 'credit' || transaction.type === 'transfer'
+                          transaction.type === 'credit'
                             ? 'bg-green-500/10 text-green-600'
                             : 'bg-red-500/10 text-red-600'
                         }`}>
-                          {transaction.type === 'credit' || transaction.type === 'transfer' ? (
+                          {transaction.type === 'credit' ? (
                             <ArrowDownLeft className="w-4 h-4" />
                           ) : (
                             <ArrowUpRight className="w-4 h-4" />
@@ -354,11 +555,11 @@ export default function WalletPage() {
 
                       <div className="text-right">
                         <p className={`font-bold ${
-                          transaction.type === 'credit' || transaction.type === 'transfer'
+                          transaction.type === 'credit'
                             ? 'text-green-600'
                             : 'text-red-600'
                         }`}>
-                          {transaction.type === 'credit' || transaction.type === 'transfer' ? '+' : '-'}
+                          {transaction.type === 'credit' ? '+' : '-'}
                           {transaction.coinsAmount}
                         </p>
                         <div className={`flex items-center justify-end gap-1 text-xs font-medium ${
@@ -418,6 +619,73 @@ export default function WalletPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={isBuyDialogOpen} onOpenChange={(open) => (!open ? handleCloseBuyDialog() : setIsBuyDialogOpen(true))}>
+        <DialogContent showCloseButton={!isProcessingBuy}>
+          <DialogHeader>
+            <DialogTitle>Complete Coin Purchase</DialogTitle>
+            <DialogDescription>
+              Dummy payment form for {buyCoinsAmount} coins at ${buyPriceAmount.toFixed(2)}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {buySuccessMessage ? (
+            <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-700">
+              {buySuccessMessage}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1">Cardholder Name</label>
+                <Input
+                  value={cardName}
+                  onChange={(e) => setCardName(e.target.value)}
+                  placeholder="Alex Carter"
+                  disabled={isProcessingBuy}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1">Card Number</label>
+                <Input
+                  value={cardNumber}
+                  onChange={(e) => handleCardNumberChange(e.target.value)}
+                  placeholder="4242 4242 4242 4242"
+                  disabled={isProcessingBuy}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-foreground mb-1">Expiry</label>
+                  <Input
+                    value={cardExpiry}
+                    onChange={(e) => handleCardExpiryChange(e.target.value)}
+                    placeholder="MM/YY"
+                    disabled={isProcessingBuy}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-foreground mb-1">CVV</label>
+                  <Input
+                    value={cardCvv}
+                    onChange={(e) => handleCardCvvChange(e.target.value)}
+                    placeholder="123"
+                    disabled={isProcessingBuy}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={handleCloseBuyDialog} disabled={isProcessingBuy}>
+              Cancel
+            </Button>
+            <Button onClick={handleBuyCoins} disabled={!validateBuyForm() || isProcessingBuy || !!buySuccessMessage}>
+              {isProcessingBuy ? 'Processing Payment...' : 'Pay Now'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

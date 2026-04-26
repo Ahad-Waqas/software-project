@@ -165,7 +165,7 @@ function JobPosterDashboard() {
     },
     {
       label: 'Wallet Balance',
-      value: `${wallet?.coinBalance || 0} coins`,
+      value: `${wallet?.availableCoins || 0} coins`,
       icon: Wallet,
       color: 'bg-green-500/10 text-green-600',
     },

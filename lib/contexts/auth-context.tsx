@@ -3,6 +3,13 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { User, UserRole, LoginCredentials, SignupData } from '@/types';
 import { mockUsers } from '@/lib/mock-data';
+import { mergePlatformSettings, PLATFORM_SETTINGS_STORAGE_KEY } from '@/lib/platform-settings';
+import {
+  CURRENT_USER_STORAGE_KEY,
+  getStoredUserAccounts,
+  getSuspensionRecord,
+  saveStoredUserAccounts,
+} from '@/lib/user-access';
 
 interface AuthContextType {
   user: User | null;
@@ -15,17 +22,22 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Load user from localStorage on mount
   useEffect(() => {
-    const storedUser = localStorage.getItem('currentUser');
+    const storedUser = localStorage.getItem(CURRENT_USER_STORAGE_KEY);
     if (storedUser) {
       try {
-        setUser(JSON.parse(storedUser));
+        const parsedUser = JSON.parse(storedUser) as User;
+        const isSuspended = !!getSuspensionRecord(parsedUser.id);
+        if (isSuspended) {
+          localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
+        } else {
+          setUser(parsedUser);
+        }
       } catch (error) {
         console.log('[v0] Failed to parse stored user');
       }
@@ -39,20 +51,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Simulate API call
       await new Promise(resolve => setTimeout(resolve, 800));
       
+      const customAccounts = getStoredUserAccounts();
+      const customAccount = customAccounts.find(account => account.user.email === credentials.email);
+
       // Mock authentication - in real app, validate against backend
       const mockUser = Object.values(mockUsers).find(u => u.email === credentials.email);
-      
-      if (!mockUser) {
-        throw new Error('User not found');
+      const authenticatedUser = customAccount?.user ?? mockUser ?? null;
+
+      if (!authenticatedUser) throw new Error('User not found');
+      const suspensionRecord = getSuspensionRecord(authenticatedUser.id);
+      if (suspensionRecord) {
+        throw new Error('Your account is suspended and cannot log in.');
       }
 
-      if (credentials.password !== 'password123') {
-        throw new Error('Invalid password');
+      const isPasswordValid = customAccount
+        ? credentials.password === customAccount.password
+        : credentials.password === 'password123';
+
+      if (!isPasswordValid) throw new Error('Invalid password');
+
+      const storedSettings = localStorage.getItem(PLATFORM_SETTINGS_STORAGE_KEY);
+      if (storedSettings) {
+        try {
+          const settings = mergePlatformSettings(JSON.parse(storedSettings));
+          const isBlockedRole = authenticatedUser.role === 'freelancer' || authenticatedUser.role === 'job-poster';
+          if (settings.maintenanceMode && isBlockedRole) {
+            throw new Error('Platform is under maintenance. Only admin and moderator access is currently allowed.');
+          }
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('maintenance')) {
+            throw error;
+          }
+        }
       }
 
-      setUser(mockUser);
-      localStorage.setItem('currentUser', JSON.stringify(mockUser));
-      return mockUser;
+      setUser(authenticatedUser);
+      localStorage.setItem(CURRENT_USER_STORAGE_KEY, JSON.stringify(authenticatedUser));
+      return authenticatedUser;
     } finally {
       setIsLoading(false);
     }
@@ -65,6 +100,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await new Promise(resolve => setTimeout(resolve, 800));
 
       // Create new user
+      const storedSettings = localStorage.getItem(PLATFORM_SETTINGS_STORAGE_KEY);
+      if (storedSettings) {
+        try {
+          const settings = mergePlatformSettings(JSON.parse(storedSettings));
+          const isBlockedRole = data.role === 'freelancer' || data.role === 'job-poster';
+          if (settings.maintenanceMode && isBlockedRole) {
+            throw new Error('Sign up is temporarily disabled during maintenance for this account type.');
+          }
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('maintenance')) {
+            throw error;
+          }
+        }
+      }
+
       const newUser: User = {
         id: `user_${Date.now()}`,
         name: data.name,
@@ -81,8 +131,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
 
+      const existingAccounts = getStoredUserAccounts();
+      const emailInUse =
+        existingAccounts.some(account => account.user.email === data.email) ||
+        Object.values(mockUsers).some(existingUser => existingUser.email === data.email);
+
+      if (emailInUse) {
+        throw new Error('An account with this email already exists');
+      }
+
+      saveStoredUserAccounts([
+        ...existingAccounts,
+        { user: newUser, password: data.password },
+      ]);
+
       setUser(newUser);
-      localStorage.setItem('currentUser', JSON.stringify(newUser));
+      localStorage.setItem(CURRENT_USER_STORAGE_KEY, JSON.stringify(newUser));
       return newUser;
     } finally {
       setIsLoading(false);
@@ -91,14 +155,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     setUser(null);
-    localStorage.removeItem('currentUser');
+    localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
   }, []);
 
   const switchRole = useCallback((role: UserRole) => {
     if (user) {
       const updatedUser = { ...user, role };
       setUser(updatedUser);
-      localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+      localStorage.setItem(CURRENT_USER_STORAGE_KEY, JSON.stringify(updatedUser));
+
+      const existingAccounts = getStoredUserAccounts();
+      const updatedAccounts = existingAccounts.map(account =>
+        account.user.id === updatedUser.id ? { ...account, user: updatedUser } : account
+      );
+      saveStoredUserAccounts(updatedAccounts);
     }
   }, [user]);
 

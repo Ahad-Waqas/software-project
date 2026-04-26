@@ -4,30 +4,17 @@ import { useEffect, useState } from 'react';
 import { useModerator } from '@/lib/contexts/moderator-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { AlertCircle, CheckCircle, Ban, Undo } from 'lucide-react';
+import { CheckCircle, Ban, Undo, Eye } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { User } from '@/types';
 
 export default function ModeratorUsersPage() {
-  const { suspendedUsers, warnUser, suspendUser, unsuspendUser, getStats } = useModerator();
-  const [warningReason, setWarningReason] = useState<Record<string, string>>({});
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { suspendedUsers, suspendUser, unsuspendUser, getStats, allUsers, suspendedUserRecords } = useModerator();
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
   useEffect(() => {
     getStats();
   }, [getStats]);
-
-  // Mock suspended users data
-  const mockSuspendedUsers = [
-    {
-      id: 'user1',
-      name: 'Suspicious User',
-      email: 'suspect@example.com',
-      role: 'freelancer',
-      reason: 'Multiple identical proposals',
-      suspendedDate: '2024-05-01',
-    },
-  ];
-
-  const displayUsers = suspendedUsers.length > 0 ? mockSuspendedUsers : [];
 
   return (
     <div className="p-6 space-y-6">
@@ -42,70 +29,89 @@ export default function ModeratorUsersPage() {
         <p className="text-sm text-red-800">Users currently suspended from the platform</p>
       </Card>
 
-      <div className="space-y-4">
-        {displayUsers.length === 0 ? (
-          <Card className="p-8 text-center">
-            <CheckCircle className="w-12 h-12 text-green-600 mx-auto mb-4" />
-            <p className="text-lg font-semibold text-foreground">No suspended users</p>
-            <p className="text-muted-foreground">All users are in good standing</p>
-          </Card>
-        ) : (
-          displayUsers.map(user => (
-            <Card key={user.id} className="p-6 border-red-200">
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                      <Ban className="w-5 h-5 text-red-600" />
+      <Card className="overflow-hidden">
+        <table className="w-full">
+          <thead className="bg-secondary border-b border-border">
+            <tr>
+              <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Name</th>
+              <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Email</th>
+              <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Role</th>
+              <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Status</th>
+              <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {allUsers.map((user) => {
+              const isSuspended = suspendedUsers.includes(user.id);
+              return (
+                <tr key={user.id} className="border-b border-border hover:bg-secondary/50 transition-colors">
+                  <td className="px-6 py-4 text-sm text-foreground">{user.name}</td>
+                  <td className="px-6 py-4 text-sm text-muted-foreground">{user.email}</td>
+                  <td className="px-6 py-4 text-sm capitalize">{user.role}</td>
+                  <td className="px-6 py-4">
+                    {isSuspended ? (
+                      <Badge className="bg-red-100 text-red-800">
+                        <Ban className="w-3 h-3 mr-1" />
+                        Suspended
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-green-100 text-green-800">
+                        <CheckCircle className="w-3 h-3 mr-1" />
+                        Active
+                      </Badge>
+                    )}
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="flex items-center gap-2">
+                      <Button size="sm" variant="outline" className="gap-2" onClick={() => setSelectedUser(user)}>
+                        <Eye className="w-4 h-4" />
+                        View
+                      </Button>
+                      {user.role !== 'admin' && (
+                        isSuspended ? (
+                          <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => unsuspendUser(user.id)}>
+                            <Undo className="w-4 h-4 mr-2" />
+                            Unsuspend
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="destructive" onClick={() => suspendUser(user.id, 'Violation of platform policies')}>
+                            <Ban className="w-4 h-4 mr-2" />
+                            Suspend
+                          </Button>
+                        )
+                      )}
                     </div>
-                    <div>
-                      <h3 className="font-bold text-foreground">{user.name}</h3>
-                      <p className="text-sm text-muted-foreground">{user.email}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mb-2">
-                    <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded capitalize">
-                      {user.role}
-                    </span>
-                    <span className="text-xs bg-gray-100 text-gray-800 px-2 py-1 rounded">
-                      Suspended {new Date(user.suspendedDate).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    <strong>Reason:</strong> {user.reason}
-                  </p>
-                </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setExpandedId(expandedId === user.id ? null : user.id)}
-                >
-                  {expandedId === user.id ? 'Collapse' : 'Expand'}
-                </Button>
-              </div>
-
-              {expandedId === user.id && (
-                <div className="mt-4 pt-4 border-t border-border space-y-4">
-                  <div className="flex gap-3">
-                    <Button
-                      className="bg-green-600 hover:bg-green-700"
-                      onClick={() => unsuspendUser(user.id)}
-                    >
-                      <Undo className="w-4 h-4 mr-2" />
-                      Unsuspend
-                    </Button>
-                    <Button variant="outline">
-                      <AlertCircle className="w-4 h-4 mr-2" />
-                      Keep Suspended
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Card>
-          ))
-        )}
-      </div>
+      {selectedUser && (
+        <Card className="p-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xl font-semibold text-foreground">User Details</h2>
+            <Button variant="outline" size="sm" onClick={() => setSelectedUser(null)}>
+              Close
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+            <p><strong>Name:</strong> {selectedUser.name}</p>
+            <p><strong>Email:</strong> {selectedUser.email}</p>
+            <p><strong>Phone:</strong> {selectedUser.phone}</p>
+            <p><strong>Role:</strong> {selectedUser.role}</p>
+            <p><strong>KYC:</strong> {selectedUser.kycVerified ? 'Verified' : 'Pending'}</p>
+            <p><strong>Created:</strong> {new Date(selectedUser.createdAt).toLocaleString()}</p>
+          </div>
+          {suspendedUsers.includes(selectedUser.id) && (
+            <div className="mt-4 p-3 rounded bg-red-50 border border-red-200 text-sm text-red-900">
+              Suspended: {suspendedUserRecords.find(record => record.userId === selectedUser.id)?.reason || 'Policy violation'}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

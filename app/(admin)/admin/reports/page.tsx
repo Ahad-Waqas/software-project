@@ -102,6 +102,16 @@ export default function AdminReports() {
                     </Badge>
                   </div>
                   <p className="text-muted-foreground mb-3">{report.description}</p>
+                  {report.reason && (
+                    <p className="text-sm text-foreground mb-2">
+                      <span className="font-medium">User reason:</span> {report.reason}
+                    </p>
+                  )}
+                  {report.escalationNote && (
+                    <p className="text-sm text-foreground mb-2">
+                      <span className="font-medium">Escalation note:</span> {report.escalationNote}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Type: <span className="font-medium capitalize">{report.type}</span> |
                     Reported: {new Date(report.createdAt).toLocaleDateString()}

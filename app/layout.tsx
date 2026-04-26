@@ -7,6 +7,7 @@ import { WalletProvider } from '@/lib/contexts/wallet-context'
 import { AdminProvider } from '@/lib/contexts/admin-context'
 import { ModeratorProvider } from '@/lib/contexts/moderator-context'
 import { MessagingProvider } from '@/lib/contexts/messaging-context'
+import { ReportsProvider } from '@/lib/contexts/reports-context'
 import './globals.css'
 
 const _geist = Geist({ subsets: ["latin"] });
@@ -44,17 +45,19 @@ export default function RootLayout({
     <html lang="en" className="bg-background">
       <body className="font-sans antialiased">
         <AuthProvider>
-          <AdminProvider>
-            <ModeratorProvider>
-              <JobsProvider>
-                <WalletProvider>
-                  <MessagingProvider>
-                    {children}
-                  </MessagingProvider>
-                </WalletProvider>
-              </JobsProvider>
-            </ModeratorProvider>
-          </AdminProvider>
+          <ReportsProvider>
+            <AdminProvider>
+              <ModeratorProvider>
+                <JobsProvider>
+                  <WalletProvider>
+                    <MessagingProvider>
+                      {children}
+                    </MessagingProvider>
+                  </WalletProvider>
+                </JobsProvider>
+              </ModeratorProvider>
+            </AdminProvider>
+          </ReportsProvider>
         </AuthProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

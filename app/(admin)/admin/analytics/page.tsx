@@ -2,11 +2,18 @@
 
 import { useEffect } from 'react';
 import { useAdmin } from '@/lib/contexts/admin-context';
+import { useWallet } from '@/lib/contexts/wallet-context';
 import { Card } from '@/components/ui/card';
 import { BarChart3, TrendingUp, Users, DollarSign } from 'lucide-react';
 
 export default function AdminAnalytics() {
   const { stats, getStats, isLoading } = useAdmin();
+  const { wallets } = useWallet();
+
+  const walletList = Object.values(wallets);
+  const totalCoinsInSystem = walletList.reduce((sum, item) => sum + item.availableCoins + item.lockedCoins, 0);
+  const totalCoinsLocked = walletList.reduce((sum, item) => sum + item.lockedCoins, 0);
+  const totalCoinsAvailable = walletList.reduce((sum, item) => sum + item.availableCoins, 0);
 
   useEffect(() => {
     getStats();
@@ -80,19 +87,19 @@ export default function AdminAnalytics() {
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Total Coins in System</span>
               <span className="text-lg font-semibold text-foreground">
-                {(stats?.totalCoinsInSystem || 0).toLocaleString()}
+                {totalCoinsInSystem.toLocaleString()}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Coins Currently Locked</span>
               <span className="text-lg font-semibold text-foreground">
-                {(stats?.totalCoinsLocked || 0).toLocaleString()}
+                {totalCoinsLocked.toLocaleString()}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Available Coins</span>
               <span className="text-lg font-semibold text-foreground">
-                {((stats?.totalCoinsInSystem || 0) - (stats?.totalCoinsLocked || 0)).toLocaleString()}
+                {totalCoinsAvailable.toLocaleString()}
               </span>
             </div>
             <div className="pt-4 border-t border-border">
@@ -101,16 +108,16 @@ export default function AdminAnalytics() {
                   className="bg-yellow-500 h-full"
                   style={{
                     width: `${
-                      stats?.totalCoinsInSystem
-                        ? (stats.totalCoinsLocked / stats.totalCoinsInSystem) * 100
+                      totalCoinsInSystem
+                        ? (totalCoinsLocked / totalCoinsInSystem) * 100
                         : 0
                     }%`,
                   }}
                 />
               </div>
               <p className="text-xs text-muted-foreground mt-2">
-                {stats?.totalCoinsInSystem
-                  ? Math.round((stats.totalCoinsLocked / stats.totalCoinsInSystem) * 100)
+                {totalCoinsInSystem
+                  ? Math.round((totalCoinsLocked / totalCoinsInSystem) * 100)
                   : 0}% of coins locked
               </p>
             </div>

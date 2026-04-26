@@ -4,12 +4,18 @@ import { useAdmin } from '@/lib/contexts/admin-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Shield, Trash2, Eye } from 'lucide-react';
+import { Shield, Eye } from 'lucide-react';
 import { useState } from 'react';
+import { getSuspendedUsers } from '@/lib/user-access';
+import { User } from '@/types';
 
 export default function AdminUsers() {
   const { users, suspendUser } = useAdmin();
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [suspendedIds, setSuspendedIds] = useState<string[]>(() =>
+    getSuspendedUsers().map(record => record.userId)
+  );
 
   const filteredUsers = users.filter(
     user =>
@@ -28,6 +34,11 @@ export default function AdminUsers() {
       default:
         return 'bg-gray-100 text-gray-800';
     }
+  };
+
+  const handleSuspend = (userId: string) => {
+    suspendUser(userId, 'Violation of platform policies');
+    setSuspendedIds(getSuspendedUsers().map(record => record.userId));
   };
 
   return (
@@ -82,20 +93,28 @@ export default function AdminUsers() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
-                      <Button size="sm" variant="outline" className="gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-2"
+                        onClick={() => setSelectedUser(user)}
+                      >
                         <Eye className="w-4 h-4" />
                         View
                       </Button>
-                      {user.role !== 'admin' && (
+                      {user.role !== 'admin' && !suspendedIds.includes(user.id) && (
                         <Button
                           size="sm"
                           variant="destructive"
                           className="gap-2"
-                          onClick={() => suspendUser(user.id, 'Violation of platform policies')}
+                          onClick={() => handleSuspend(user.id)}
                         >
                           <Shield className="w-4 h-4" />
                           Suspend
                         </Button>
+                      )}
+                      {suspendedIds.includes(user.id) && (
+                        <Badge className="bg-red-100 text-red-800">Suspended</Badge>
                       )}
                     </div>
                   </td>
@@ -115,6 +134,25 @@ export default function AdminUsers() {
       <p className="text-sm text-muted-foreground mt-4">
         Total users: {users.length} | Filtered: {filteredUsers.length}
       </p>
+
+      {selectedUser && (
+        <Card className="p-6 mt-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xl font-semibold text-foreground">User Details</h2>
+            <Button variant="outline" size="sm" onClick={() => setSelectedUser(null)}>
+              Close
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+            <p><strong>Name:</strong> {selectedUser.name}</p>
+            <p><strong>Email:</strong> {selectedUser.email}</p>
+            <p><strong>Phone:</strong> {selectedUser.phone}</p>
+            <p><strong>Role:</strong> {selectedUser.role}</p>
+            <p><strong>KYC:</strong> {selectedUser.kycVerified ? 'Verified' : 'Pending'}</p>
+            <p><strong>Created:</strong> {new Date(selectedUser.createdAt).toLocaleString()}</p>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

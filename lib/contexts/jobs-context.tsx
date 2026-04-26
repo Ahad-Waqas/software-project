@@ -66,6 +66,22 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('skillbridge_proposals', JSON.stringify(proposals));
   }, [proposals]);
 
+  const createJob = useCallback((jobData: Omit<Job, 'id' | 'proposals' | 'acceptedProposalId' | 'lockedCoins' | 'createdAt' | 'updatedAt' | 'savedByUsers' | 'views'>) => {
+    const newJob: Job = {
+      ...jobData,
+      id: `job_${Date.now()}`,
+      proposals: [],
+      lockedCoins: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      savedByUsers: [],
+      views: 0,
+    };
+
+    setJobs(prev => [newJob, ...prev]);
+    return newJob;
+  }, []);
+
   const saveJob = useCallback((jobId: string) => {
     setSavedJobs(prev => {
       const updated = Array.from(new Set([...prev, jobId]));
@@ -262,18 +278,3 @@ export function useJobs() {
   }
   return context;
 }
-  const createJob = useCallback((jobData: Omit<Job, 'id' | 'proposals' | 'acceptedProposalId' | 'lockedCoins' | 'createdAt' | 'updatedAt' | 'savedByUsers' | 'views'>) => {
-    const newJob: Job = {
-      ...jobData,
-      id: `job_${Date.now()}`,
-      proposals: [],
-      lockedCoins: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      savedByUsers: [],
-      views: 0,
-    };
-
-    setJobs(prev => [newJob, ...prev]);
-    return newJob;
-  }, []);

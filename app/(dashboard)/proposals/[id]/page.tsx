@@ -2,8 +2,10 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { useState } from 'react';
 import { useJobs } from '@/lib/contexts/jobs-context';
 import { useAuth } from '@/lib/contexts/auth-context';
+import { useWallet } from '@/lib/contexts/wallet-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,11 +21,14 @@ import {
 export default function ProposalDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
-  const { proposals, getJobById } = useJobs();
+  const { proposals, getJobById, acceptProposal, rejectProposal, updateProposalStatus, updateJobStatus } = useJobs();
+  const { lockCoinsForUser, releasePaymentToFreelancer } = useWallet();
+  const [actionError, setActionError] = useState('');
   
   const proposal = proposals.find(p => p.id === id as string);
   const job = proposal ? getJobById(proposal.jobId) : null;
   const canMessageFreelancer = !!user && user.role === 'job-poster' && !!job && job.posterUserId === user.id;
+  const canManageProposal = !!user && user.role === 'job-poster' && !!job && job.posterUserId === user.id;
 
   if (!proposal || !job) {
     return (
@@ -39,6 +44,46 @@ export default function ProposalDetailPage() {
       </div>
     );
   }
+
+  const handleAcceptProposal = () => {
+    if (!canManageProposal) return;
+    setActionError('');
+
+    const lockSuccess = lockCoinsForUser(job.posterUserId, proposal.bidAmountCoins, proposal.id, job.id);
+    if (!lockSuccess) {
+      setActionError('Insufficient wallet balance to accept this proposal.');
+      return;
+    }
+
+    acceptProposal(proposal.id, job.id);
+  };
+
+  const handleRejectProposal = () => {
+    if (!canManageProposal) return;
+    setActionError('');
+    rejectProposal(proposal.id);
+  };
+
+  const handleCompleteProposal = () => {
+    if (!canManageProposal || proposal.status !== 'accepted') return;
+    setActionError('');
+
+    const releaseSuccess = releasePaymentToFreelancer(
+      job.posterUserId,
+      proposal.freelancerId,
+      job.id,
+      proposal.bidAmountCoins,
+      5
+    );
+
+    if (!releaseSuccess) {
+      setActionError('Unable to release locked coins. Please verify locked balance.');
+      return;
+    }
+
+    updateProposalStatus(proposal.id, 'completed');
+    updateJobStatus(job.id, 'completed');
+  };
 
   return (
     <div className="space-y-6">
@@ -164,15 +209,25 @@ export default function ProposalDetailPage() {
 
             {proposal.status === 'pending' && (
               <div className="mt-6 space-y-2">
-                <Button className="w-full bg-green-600 hover:bg-green-700">
+                <Button className="w-full bg-green-600 hover:bg-green-700" onClick={handleAcceptProposal}>
                   <CheckCircle className="w-4 h-4 mr-2" />
                   Accept Proposal
                 </Button>
-                <Button variant="destructive" className="w-full">
+                <Button variant="destructive" className="w-full" onClick={handleRejectProposal}>
                   <XCircle className="w-4 h-4 mr-2" />
                   Reject Proposal
                 </Button>
               </div>
+            )}
+
+            {proposal.status === 'accepted' && canManageProposal && (
+              <Button className="w-full mt-6" onClick={handleCompleteProposal}>
+                Mark as Completed & Release Payment
+              </Button>
+            )}
+
+            {actionError && (
+              <p className="text-sm text-destructive mt-3">{actionError}</p>
             )}
 
             {canMessageFreelancer && (

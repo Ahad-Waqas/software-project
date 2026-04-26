@@ -2,6 +2,7 @@
 
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useJobs } from '@/lib/contexts/jobs-context';
+import { useWallet } from '@/lib/contexts/wallet-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
@@ -9,7 +10,8 @@ import { FileText, Coins, Clock, ArrowRight, Briefcase } from 'lucide-react';
 
 export default function ProposalsPage() {
   const { user } = useAuth();
-  const { proposals, getProposalsByFreelancer, getProposalsByJob, getJobById, myJobs } = useJobs();
+  const { proposals, getProposalsByFreelancer, getJobById, acceptProposal, rejectProposal } = useJobs();
+  const { lockCoinsForUser } = useWallet();
 
   let displayProposals = proposals;
   let title = 'Proposals';
@@ -98,6 +100,21 @@ export default function ProposalsPage() {
                   proposal={proposal}
                   jobTitle={getJobById(proposal.jobId)?.title || 'Job'}
                   isJobPoster
+                  onAccept={() => {
+                    const proposalJob = getJobById(proposal.jobId);
+                    if (!proposalJob) return;
+                    const locked = lockCoinsForUser(
+                      proposalJob.posterUserId,
+                      proposal.bidAmountCoins,
+                      proposal.id,
+                      proposal.jobId
+                    );
+                    if (!locked) {
+                      return;
+                    }
+                    acceptProposal(proposal.id, proposal.jobId);
+                  }}
+                  onReject={() => rejectProposal(proposal.id)}
                 />
               ))}
             </div>
@@ -116,6 +133,8 @@ export default function ProposalsPage() {
                   proposal={proposal}
                   jobTitle={getJobById(proposal.jobId)?.title || 'Job'}
                   isJobPoster
+                  onAccept={() => {}}
+                  onReject={() => {}}
                 />
               ))}
             </div>
@@ -134,6 +153,8 @@ export default function ProposalsPage() {
                   proposal={proposal}
                   jobTitle={getJobById(proposal.jobId)?.title || 'Job'}
                   isJobPoster
+                  onAccept={() => {}}
+                  onReject={() => {}}
                 />
               ))}
             </div>
@@ -147,6 +168,8 @@ export default function ProposalsPage() {
               key={proposal.id}
               proposal={proposal}
               jobTitle={getJobById(proposal.jobId)?.title || 'Job'}
+              onAccept={() => {}}
+              onReject={() => {}}
             />
           ))}
         </div>
@@ -159,10 +182,14 @@ function ProposalCard({
   proposal,
   jobTitle,
   isJobPoster = false,
+  onAccept,
+  onReject,
 }: {
   proposal: any;
   jobTitle: string;
   isJobPoster?: boolean;
+  onAccept: () => void;
+  onReject: () => void;
 }) {
   const statusColors: Record<string, string> = {
     pending: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20',
@@ -217,10 +244,10 @@ function ProposalCard({
         </Link>
         {isJobPoster && proposal.status === 'pending' && (
           <>
-            <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white">
+            <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={onAccept}>
               Accept
             </Button>
-            <Button variant="destructive" className="flex-1">
+            <Button variant="destructive" className="flex-1" onClick={onReject}>
               Reject
             </Button>
           </>

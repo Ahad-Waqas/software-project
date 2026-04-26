@@ -2,17 +2,24 @@
 
 import { useState } from 'react';
 import { useAdmin } from '@/lib/contexts/admin-context';
+import { useWallet } from '@/lib/contexts/wallet-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DollarSign, Send, RefreshCw } from 'lucide-react';
 
 export default function AdminWallet() {
-  const { users, refundCoins, stats } = useAdmin();
+  const { users, refundCoins } = useAdmin();
+  const { wallets, addTransaction } = useWallet();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
+
+  const walletList = Object.values(wallets);
+  const totalCoinsInSystem = walletList.reduce((sum, item) => sum + item.availableCoins + item.lockedCoins, 0);
+  const totalLockedCoins = walletList.reduce((sum, item) => sum + item.lockedCoins, 0);
+  const totalAvailableCoins = walletList.reduce((sum, item) => sum + item.availableCoins, 0);
 
   const filteredUsers = users.filter(
     user =>
@@ -23,6 +30,14 @@ export default function AdminWallet() {
   const handleRefund = (userId: string) => {
     if (refundAmount && refundReason) {
       refundCoins(userId, parseInt(refundAmount), refundReason);
+      addTransaction({
+        userId,
+        type: 'credit',
+        amount: parseInt(refundAmount, 10),
+        coinsAmount: parseInt(refundAmount, 10),
+        description: `Admin refund: ${refundReason}`,
+        status: 'completed',
+      });
       setRefundAmount('');
       setRefundReason('');
       setSelectedUser(null);
@@ -43,7 +58,7 @@ export default function AdminWallet() {
             <div>
               <p className="text-sm text-muted-foreground mb-1">Total Coins in System</p>
               <p className="text-3xl font-bold text-foreground">
-                {(stats?.totalCoinsInSystem || 0).toLocaleString()}
+                {totalCoinsInSystem.toLocaleString()}
               </p>
             </div>
             <DollarSign className="w-10 h-10 text-yellow-500 opacity-50" />
@@ -55,7 +70,7 @@ export default function AdminWallet() {
             <div>
               <p className="text-sm text-muted-foreground mb-1">Coins Locked</p>
               <p className="text-3xl font-bold text-foreground">
-                {(stats?.totalCoinsLocked || 0).toLocaleString()}
+                {totalLockedCoins.toLocaleString()}
               </p>
             </div>
             <RefreshCw className="w-10 h-10 text-blue-500 opacity-50" />
@@ -67,7 +82,7 @@ export default function AdminWallet() {
             <div>
               <p className="text-sm text-muted-foreground mb-1">Available Coins</p>
               <p className="text-3xl font-bold text-foreground">
-                {((stats?.totalCoinsInSystem || 0) - (stats?.totalCoinsLocked || 0)).toLocaleString()}
+                {totalAvailableCoins.toLocaleString()}
               </p>
             </div>
             <Send className="w-10 h-10 text-green-500 opacity-50" />
@@ -111,10 +126,10 @@ export default function AdminWallet() {
                     </Badge>
                   </td>
                   <td className="px-6 py-4 text-sm font-semibold text-foreground">
-                    {user.walletBalance || 0} coins
+                    {wallets[user.id]?.availableCoins || 0} coins
                   </td>
                   <td className="px-6 py-4 text-sm font-semibold text-foreground">
-                    {user.totalEarnings || 0} coins
+                    {wallets[user.id]?.totalEarnings || 0} coins
                   </td>
                   <td className="px-6 py-4">
                     <Button
@@ -171,6 +186,22 @@ export default function AdminWallet() {
                 >
                   Process Refund
                 </Button>
+              </div>
+            </div>
+            <div className="mt-6">
+              <h4 className="text-sm font-semibold text-foreground mb-2">Recent Wallet History</h4>
+              <div className="max-h-56 overflow-y-auto space-y-2">
+                {(wallets[selectedUser]?.transactions || []).slice().reverse().slice(0, 8).map((transaction) => (
+                  <div key={transaction.id} className="text-xs bg-background rounded border border-border p-2">
+                    <p className="font-medium text-foreground">{transaction.description}</p>
+                    <p className="text-muted-foreground">
+                      {transaction.type} | {transaction.coinsAmount} coins | {new Date(transaction.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                ))}
+                {(wallets[selectedUser]?.transactions || []).length === 0 && (
+                  <p className="text-xs text-muted-foreground">No transactions yet.</p>
+                )}
               </div>
             </div>
           </div>

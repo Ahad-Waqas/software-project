@@ -9,8 +9,8 @@ import { Trash2, Eye, Flag } from 'lucide-react';
 import { useState } from 'react';
 
 export default function AdminJobs() {
-  const { jobs, flagProposal } = useAdmin();
-  const { deleteJob: deleteJobFromContext } = useJobs();
+  const { flagProposal } = useAdmin();
+  const { jobs, proposals, deleteJob: deleteJobFromContext } = useJobs();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
 
@@ -162,7 +162,7 @@ export default function AdminJobs() {
       </Card>
 
       <p className="text-sm text-muted-foreground mt-4">
-        Total jobs: {jobs.length} | Filtered: {filteredJobs.length}
+        Total jobs: {jobs.length} | Filtered: {filteredJobs.length} | Related proposals: {proposals.filter(p => filteredJobs.some(j => j.id === p.jobId)).length}
       </p>
     </div>
   );

@@ -5,8 +5,11 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useJobs } from '@/lib/contexts/jobs-context';
+import { useWallet } from '@/lib/contexts/wallet-context';
+import { useReports } from '@/lib/contexts/reports-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import {
   ArrowLeft,
   Coins,
@@ -29,17 +32,36 @@ export default function JobDetailPage() {
   const router = useRouter();
   const { user } = useAuth();
   const { getJobById, isSaved, saveJob, unsaveJob, getProposalsByJob, acceptProposal, rejectProposal } = useJobs();
+  const { lockCoinsForUser } = useWallet();
+  const { createReport } = useReports();
   const job = getJobById(id as string);
   const proposals = getProposalsByJob(id as string);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [reportReason, setReportReason] = useState('');
+  const [showReportForm, setShowReportForm] = useState(false);
   
   const isJobPoster = user && job && user.id === job.posterUserId;
 
   const handleAcceptProposal = (proposalId: string) => {
     setAcceptingId(proposalId);
     setTimeout(() => {
+      const acceptedProposal = proposals.find(p => p.id === proposalId);
+      if (!job || !acceptedProposal) {
+        setAcceptingId(null);
+        return;
+      }
+
+      const locked = lockCoinsForUser(job.posterUserId, acceptedProposal.bidAmountCoins, proposalId, job.id);
+      if (!locked) {
+        setActionError('Insufficient wallet balance to accept this proposal.');
+        setAcceptingId(null);
+        return;
+      }
+
       acceptProposal(proposalId, id as string);
+      setActionError('');
       setAcceptingId(null);
     }, 1000);
   };
@@ -73,6 +95,21 @@ export default function JobDetailPage() {
     } else {
       saveJob(job.id);
     }
+  };
+
+  const handleReportJob = () => {
+    if (!user || !reportReason.trim()) return;
+    createReport({
+      type: 'job',
+      title: 'Job reported by user',
+      description: `Job ID: ${job.id}`,
+      reason: reportReason.trim(),
+      severity: 'medium',
+      reportedBy: user.id,
+      queue: 'moderator',
+    });
+    setReportReason('');
+    setShowReportForm(false);
   };
 
   return (
@@ -199,10 +236,39 @@ export default function JobDetailPage() {
                   Share
                 </button>
 
-                <button className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-border text-destructive hover:bg-destructive/5 transition-colors">
+                <button
+                  onClick={() => setShowReportForm(prev => !prev)}
+                  className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-border text-destructive hover:bg-destructive/5 transition-colors"
+                >
                   <Flag className="w-4 h-4" />
                   Report
                 </button>
+                {showReportForm && (
+                  <div className="mt-3 border border-destructive/30 rounded-lg p-3">
+                    <p className="text-sm font-medium text-foreground mb-2">Report reason</p>
+                    <Textarea
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      placeholder="Enter why this job should be reviewed..."
+                      className="mb-2"
+                    />
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={handleReportJob} disabled={!reportReason.trim()}>
+                        Submit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setShowReportForm(false);
+                          setReportReason('');
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </Card>
 
               {/* Stats Card */}
@@ -358,6 +424,9 @@ export default function JobDetailPage() {
                     )}
                   </div>
                 </div>
+                {actionError && (
+                  <p className="text-sm text-destructive mt-3">{actionError}</p>
+                )}
               </Card>
             ))}
           </div>

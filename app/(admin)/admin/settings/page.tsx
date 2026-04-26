@@ -1,21 +1,29 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Settings2, Save, Bell } from 'lucide-react';
+import {
+  defaultPlatformSettings,
+  mergePlatformSettings,
+  PLATFORM_SETTINGS_STORAGE_KEY,
+} from '@/lib/platform-settings';
 
 export default function AdminSettings() {
-  const [settings, setSettings] = useState({
-    platformName: 'Skill Bridge',
-    proposalFee: 10,
-    minBidAmount: 50,
-    maxBidAmount: 50000,
-    enableNotifications: true,
-    maintenanceMode: false,
-  });
+  const [settings, setSettings] = useState(defaultPlatformSettings);
 
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const stored = localStorage.getItem(PLATFORM_SETTINGS_STORAGE_KEY);
+    if (!stored) return;
+
+    try {
+      const parsed = JSON.parse(stored);
+      setSettings(mergePlatformSettings(parsed));
+    } catch (_error) {}
+  }, []);
 
   const handleSettingChange = (key: string, value: any) => {
     setSettings(prev => ({
@@ -26,7 +34,7 @@ export default function AdminSettings() {
   };
 
   const handleSave = () => {
-    // In real app, this would save to database
+    localStorage.setItem(PLATFORM_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };
@@ -93,6 +101,17 @@ export default function AdminSettings() {
                 className="w-full px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               />
               <p className="text-xs text-muted-foreground mt-1">Maximum coins for proposals</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-2">Coin Rate (coins per $1)</label>
+              <input
+                type="number"
+                min={1}
+                value={settings.coinsPerDollar}
+                onChange={(e) => handleSettingChange('coinsPerDollar', Math.max(1, parseInt(e.target.value || '1', 10)))}
+                className="w-full px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Used for custom coin purchases</p>
             </div>
           </div>
         </div>

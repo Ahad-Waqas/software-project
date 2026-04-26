@@ -148,9 +148,15 @@ export interface AdminReport {
   type: 'user' | 'job' | 'proposal' | 'payment';
   title: string;
   description: string;
+  reason?: string;
   severity: 'low' | 'medium' | 'high';
   status: 'pending' | 'investigating' | 'resolved' | 'dismissed';
   reportedBy?: string;
+  queue?: 'moderator' | 'admin';
+  escalatedBy?: string;
+  escalatedAt?: string;
+  escalationNote?: string;
+  resolvedByRole?: 'moderator' | 'admin';
   createdAt: string;
   resolvedAt?: string;
   resolution?: string;

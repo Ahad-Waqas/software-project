@@ -3,9 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useJobs } from '@/lib/contexts/jobs-context';
+import { useAuth } from '@/lib/contexts/auth-context';
+import { useReports } from '@/lib/contexts/reports-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Briefcase,
   MapPin,
@@ -14,13 +17,18 @@ import {
   Heart,
   Search,
   ChevronRight,
+  Flag,
 } from 'lucide-react';
 
 export default function JobsPage() {
   const { jobs, isSaved, saveJob, unsaveJob } = useJobs();
+  const { user } = useAuth();
+  const { createReport } = useReports();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedLevel, setSelectedLevel] = useState('All');
+  const [reportJobId, setReportJobId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
 
   const categories = ['All', ...new Set(jobs.map(job => job.category))];
   const levels = ['All', 'entry', 'intermediate', 'expert'];
@@ -40,6 +48,21 @@ export default function JobsPage() {
     } else {
       saveJob(jobId);
     }
+  };
+
+  const handleSubmitReport = () => {
+    if (!reportJobId || !reportReason.trim()) return;
+    createReport({
+      type: 'job',
+      title: 'Job reported by user',
+      description: `Job ID: ${reportJobId}`,
+      reason: reportReason.trim(),
+      severity: 'medium',
+      reportedBy: user?.id,
+      queue: 'moderator',
+    });
+    setReportReason('');
+    setReportJobId(null);
   };
 
   return (
@@ -180,6 +203,15 @@ export default function JobsPage() {
                         }`}
                       />
                     </button>
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setReportJobId(job.id);
+                      }}
+                      className="p-2 rounded-lg hover:bg-muted transition-colors"
+                    >
+                      <Flag className="w-5 h-5 text-muted-foreground hover:text-destructive" />
+                    </button>
                     <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
                   </div>
                 </div>
@@ -188,6 +220,31 @@ export default function JobsPage() {
           ))
         )}
       </div>
+      {reportJobId && (
+        <Card className="p-4 border-destructive/30">
+          <p className="font-semibold text-foreground mb-2">Report job</p>
+          <Textarea
+            placeholder="Enter report reason..."
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            className="mb-3"
+          />
+          <div className="flex gap-2">
+            <Button onClick={handleSubmitReport} disabled={!reportReason.trim()}>
+              Submit Report
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReportJobId(null);
+                setReportReason('');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

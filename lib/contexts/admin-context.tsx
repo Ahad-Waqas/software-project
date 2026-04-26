@@ -1,13 +1,17 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { AdminStats, AdminReport, User, Job, Proposal } from '@/types';
 import { mockUsers, mockJobs, mockProposals } from '@/lib/mock-data';
+import { useReports } from '@/lib/contexts/reports-context';
+import { getAllUsers, suspendUserById } from '@/lib/user-access';
 
 interface AdminContextType {
   stats: AdminStats | null;
   reports: AdminReport[];
   users: User[];
+  jobs: Job[];
+  proposals: Proposal[];
   isLoading: boolean;
   
   // Admin actions
@@ -24,9 +28,17 @@ const AdminContext = createContext<AdminContextType | undefined>(undefined);
 
 export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
-  const [reports, setReports] = useState<AdminReport[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+  const {
+    getAdminReports,
+    createReport: createSharedReport,
+    resolveReport: resolveSharedReport,
+  } = useReports();
+
+  useEffect(() => {
+    setUsers(getAllUsers());
+  }, []);
 
   const getStats = useCallback(() => {
     setIsLoading(true);
@@ -55,70 +67,23 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const getReports = useCallback(() => {
     setIsLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      const mockReports: AdminReport[] = [
-        {
-          id: 'report1',
-          type: 'user',
-          title: 'Suspicious user activity',
-          description: 'User freelancer2 submitted multiple identical proposals',
-          severity: 'medium',
-          status: 'investigating',
-          createdAt: '2024-04-28',
-        },
-        {
-          id: 'report2',
-          type: 'payment',
-          title: 'Payment processing error',
-          description: 'Transaction failed to process for coin package purchase',
-          severity: 'high',
-          status: 'pending',
-          createdAt: '2024-04-29',
-        },
-        {
-          id: 'report3',
-          type: 'job',
-          title: 'Inappropriate job posting',
-          description: 'Job title contains prohibited content',
-          severity: 'high',
-          status: 'resolved',
-          resolution: 'Job deleted and user warned',
-          resolvedAt: '2024-04-25',
-          createdAt: '2024-04-24',
-        },
-      ];
-      setReports(mockReports);
-      setIsLoading(false);
-    }, 500);
+    setTimeout(() => setIsLoading(false), 200);
   }, []);
 
   const createReport = useCallback((report: Omit<AdminReport, 'id' | 'createdAt'>) => {
-    const newReport: AdminReport = {
+    createSharedReport({
       ...report,
-      id: `report_${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setReports(prev => [...prev, newReport]);
-  }, []);
+      reason: report.reason || report.description,
+      queue: report.queue ?? 'admin',
+    });
+  }, [createSharedReport]);
 
   const resolveReport = useCallback((reportId: string, resolution: string) => {
-    setReports(prev =>
-      prev.map(report =>
-        report.id === reportId
-          ? {
-              ...report,
-              status: 'resolved',
-              resolution,
-              resolvedAt: new Date().toISOString(),
-            }
-          : report
-      )
-    );
-  }, []);
+    resolveSharedReport(reportId, resolution, 'admin');
+  }, [resolveSharedReport]);
 
   const suspendUser = useCallback((userId: string, reason: string) => {
-    // In real app, this would update user status in database
+    suspendUserById(userId, reason);
     createReport({
       type: 'user',
       title: `User suspended: ${userId}`,
@@ -150,8 +115,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const value: AdminContextType = {
     stats,
-    reports,
-    users: Object.values(mockUsers),
+    reports: getAdminReports(),
+    users,
+    jobs: mockJobs,
+    proposals: mockProposals,
     isLoading,
     getStats,
     getReports,

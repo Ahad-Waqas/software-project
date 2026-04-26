@@ -5,10 +5,12 @@ import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useMessaging } from '@/lib/contexts/messaging-context';
 import { useJobs } from '@/lib/contexts/jobs-context';
+import { useReports } from '@/lib/contexts/reports-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Send, MessageSquare, User, Briefcase, ArrowLeft } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { Send, MessageSquare, User, Briefcase, ArrowLeft, Flag } from 'lucide-react';
 import { mockUsers } from '@/lib/mock-data';
 
 export default function MessagesPage() {
@@ -16,8 +18,11 @@ export default function MessagesPage() {
   const { user } = useAuth();
   const { conversations, sendMessage, getMessages, ensureConversation } = useMessaging();
   const { getJobById } = useJobs();
+  const { createReport } = useReports();
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
+  const [reportReason, setReportReason] = useState('');
+  const [showReportForm, setShowReportForm] = useState(false);
 
   if (!user) {
     return <div>Loading...</div>;
@@ -61,6 +66,20 @@ export default function MessagesPage() {
   if (selectedConversation) {
     const otherParticipantId = selectedConversation.participantIds.find(id => id !== user.id);
     const job = selectedConversation.jobId ? getJobById(selectedConversation.jobId) : null;
+    const handleReportConversation = () => {
+      if (!reportReason.trim()) return;
+      createReport({
+        type: 'user',
+        title: 'Conversation reported by user',
+        description: `Conversation: ${selectedConversation.id}${selectedConversation.jobId ? ` | Job ID: ${selectedConversation.jobId}` : ''}`,
+        reason: reportReason.trim(),
+        severity: 'medium',
+        reportedBy: user.id,
+        queue: 'moderator',
+      });
+      setReportReason('');
+      setShowReportForm(false);
+    };
 
     return (
       <div className="space-y-4">
@@ -86,7 +105,30 @@ export default function MessagesPage() {
               </p>
             )}
           </div>
+          <Button variant="outline" onClick={() => setShowReportForm(prev => !prev)}>
+            <Flag className="w-4 h-4 mr-2" />
+            Report
+          </Button>
         </div>
+        {showReportForm && (
+          <Card className="p-4 border-destructive/30">
+            <p className="font-semibold text-foreground mb-2">Report this conversation</p>
+            <Textarea
+              placeholder="Enter report reason..."
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              className="mb-3"
+            />
+            <div className="flex gap-2">
+              <Button onClick={handleReportConversation} disabled={!reportReason.trim()}>
+                Submit Report
+              </Button>
+              <Button variant="outline" onClick={() => setShowReportForm(false)}>
+                Cancel
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {/* Messages */}
         <Card className="p-6 h-[500px] overflow-y-auto space-y-4">

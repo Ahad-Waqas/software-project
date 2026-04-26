@@ -8,10 +8,11 @@ import { Input } from '@/components/ui/input';
 import { AlertCircle, CheckCircle, XCircle, Filter } from 'lucide-react';
 
 export default function ModeratorReportsPage() {
-  const { reports, getReports, resolveReport } = useModerator();
+  const { reports, getReports, resolveReport, escalateReport } = useModerator();
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'investigating' | 'resolved'>('all');
   const [filterSeverity, setFilterSeverity] = useState<'all' | 'low' | 'medium' | 'high'>('all');
   const [resolution, setResolution] = useState<Record<string, string>>({});
+  const [escalation, setEscalation] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -19,6 +20,7 @@ export default function ModeratorReportsPage() {
   }, [getReports]);
 
   const filteredReports = reports.filter(report => {
+    if (report.queue === 'admin') return false;
     const statusMatch = filterStatus === 'all' || report.status === filterStatus;
     const severityMatch = filterSeverity === 'all' || report.severity === filterSeverity;
     return statusMatch && severityMatch;
@@ -34,6 +36,17 @@ export default function ModeratorReportsPage() {
       });
       setExpandedId(null);
     }
+  };
+
+  const handleEscalate = (reportId: string) => {
+    if (!escalation[reportId]) return;
+    escalateReport(reportId, escalation[reportId]);
+    setEscalation(prev => {
+      const next = { ...prev };
+      delete next[reportId];
+      return next;
+    });
+    setExpandedId(null);
   };
 
   return (
@@ -116,6 +129,11 @@ export default function ModeratorReportsPage() {
                   </div>
                   <h3 className="text-lg font-bold text-foreground mb-1">{report.title}</h3>
                   <p className="text-muted-foreground mb-2">{report.description}</p>
+                  {report.reason && (
+                    <p className="text-sm text-foreground mb-2">
+                      <span className="font-medium">User reason:</span> {report.reason}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Reported on {new Date(report.createdAt).toLocaleDateString()}
                   </p>
@@ -158,14 +176,43 @@ export default function ModeratorReportsPage() {
                           <CheckCircle className="w-4 h-4 mr-2" />
                           Resolve
                         </Button>
-                        <Button variant="outline">
+                        <Button variant="outline" onClick={() => setFilterStatus('investigating')}>
                           <AlertCircle className="w-4 h-4 mr-2" />
-                          Keep Investigating
+                          Investigate
+                        </Button>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-foreground mb-2">
+                          Escalation Note (to Admin)
+                        </label>
+                        <textarea
+                          value={escalation[report.id] || ''}
+                          onChange={(e) => setEscalation(prev => ({
+                            ...prev,
+                            [report.id]: e.target.value,
+                          }))}
+                          placeholder="Why this needs admin review..."
+                          className="w-full px-3 py-2 text-sm border border-input rounded-lg bg-background"
+                          rows={2}
+                        />
+                        <Button
+                          variant="outline"
+                          className="mt-2"
+                          onClick={() => handleEscalate(report.id)}
+                          disabled={!escalation[report.id]}
+                        >
+                          Escalate to Admin
                         </Button>
                       </div>
                     </>
                   ) : (
                     <div>
+                      {report.escalationNote && (
+                        <div className="mb-4">
+                          <p className="text-sm font-medium text-foreground mb-1">Escalation Note:</p>
+                          <p className="text-sm text-muted-foreground">{report.escalationNote}</p>
+                        </div>
+                      )}
                       <p className="text-sm font-medium text-foreground mb-2">Resolution:</p>
                       <p className="text-sm text-muted-foreground">{report.resolution}</p>
                       <p className="text-xs text-muted-foreground mt-2">

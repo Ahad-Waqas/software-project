@@ -1,6 +1,7 @@
 'use client';
 
 import { useAdmin } from '@/lib/contexts/admin-context';
+import { useJobs } from '@/lib/contexts/jobs-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +9,8 @@ import { Eye, Flag } from 'lucide-react';
 import { useState } from 'react';
 
 export default function AdminProposals() {
-  const { proposals, flagProposal } = useAdmin();
+  const { flagProposal } = useAdmin();
+  const { proposals, getJobById } = useJobs();
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
 
   const filteredProposals = proposals.filter(
@@ -73,7 +75,12 @@ export default function AdminProposals() {
             {filteredProposals.length > 0 ? (
               filteredProposals.map((proposal) => (
                 <tr key={proposal.id} className="border-b border-border hover:bg-secondary/50 transition-colors">
-                  <td className="px-6 py-4 text-sm font-medium text-foreground">{proposal.id}</td>
+                  <td className="px-6 py-4 text-sm font-medium text-foreground">
+                    {proposal.id}
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {getJobById(proposal.jobId)?.title || proposal.jobId}
+                    </p>
+                  </td>
                   <td className="px-6 py-4 text-sm font-semibold text-foreground">
                     {proposal.bidAmountCoins} coins
                   </td>
